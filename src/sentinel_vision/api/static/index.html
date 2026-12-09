@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SentinelVision — Real-Time CV Spatial Analytics</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-alt: #172033;
+      --border: #1f2937;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --mint: #34d399;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 22px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(17, 24, 39, 0.92);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 34px; height: 34px; border-radius: 9px;
+      background: linear-gradient(135deg, #0ea5e9, #10b981);
+      display: grid; place-items: center; font-weight: 800; color: #0b1120;
+    }
+    .brand h1 { font-size: 1.05rem; font-weight: 700; letter-spacing: -0.01em; }
+    .brand span { font-size: 0.78rem; color: var(--muted); display: block; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    select, button, .file-btn {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid #2b374b;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    button:hover, select:hover, .file-btn:hover { border-color: var(--accent); }
+    button.active { background: rgba(56, 189, 248, 0.18); border-color: var(--accent); color: var(--accent); }
+    button.danger { border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600;
+      background: rgba(52, 211, 153, 0.14); color: var(--mint); border: 1px solid rgba(52, 211, 153, 0.35);
+    }
+    .pill.offline { background: rgba(239, 68, 68, 0.14); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+    main {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 18px 22px 32px;
+      display: grid;
+      grid-template-columns: 1.7fr 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 1120px) { main { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 12px; gap: 10px; flex-wrap: wrap;
+    }
+    .card-title { font-size: 0.9rem; font-weight: 600; color: #e2e8f0; }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+    .kpi {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 13px;
+    }
+    .kpi-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-size: 1.38rem; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    .stream-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #050811;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .stream-wrap img {
+      width: 100%; height: 100%; object-fit: contain; display: block;
+    }
+    #drawCanvas {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      pointer-events: none;
+    }
+    #drawCanvas.drawing { pointer-events: auto; cursor: crosshair; }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+    .hint { font-size: 0.78rem; color: var(--muted); margin-left: auto; }
+
+    .stack { display: flex; flex-direction: column; gap: 16px; }
+    .list { display: flex; flex-direction: column; gap: 8px; max-height: 250px; overflow-y: auto; }
+    .row-item {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.82rem;
+    }
+    .badge {
+      padding: 2px 7px; border-radius: 5px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+    }
+    .badge.critical { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+    .badge.warning { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .badge.info { background: rgba(56, 189, 248, 0.2); color: #38bdf8; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 6px; }
+    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.74rem; text-transform: uppercase; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    .lat-bar {
+      height: 12px; border-radius: 6px; overflow: hidden; display: flex; background: #0f172a; margin: 10px 0 8px;
+    }
+    .lat-seg { height: 100%; transition: width 0.2s; }
+    .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.74rem; color: var(--muted); }
+    .legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+    canvas#fpsChart { width: 100%; height: 84px; display: block; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">SV</div>
+      <div>
+        <h1>SentinelVision</h1>
+        <span>YOLO + ByteTrack + Spatial Analytics &amp; ONNX Runtime</span>
+      </div>
+    </div>
+    <div class="controls">
+      <span id="wsPill" class="pill offline"><span class="dot"></span><span id="wsText">Connecting</span></span>
+      <select id="backendSelect" title="Inference Backend"></select>
+      <button id="simBtn" onclick="selectSource('synthetic://traffic-sim')">Traffic Sim</button>
+      <button id="webcamBtn" onclick="selectSource('0')">Webcam</button>
+      <label class="file-btn">
+        Upload Video
+        <input id="videoUpload" type="file" accept="video/*" hidden />
+      </label>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <div class="kpis">
+        <div class="kpi"><div class="kpi-label">Pipeline FPS</div><div id="kpiFps" class="kpi-val">—</div></div>
+        <div class="kpi"><div class="kpi-label">Inference ms</div><div id="kpiInf" class="kpi-val">—</div></div>
+        <div class="kpi"><div class="kpi-label">Active Tracks</div><div id="kpiTracks" class="kpi-val">0</div></div>
+        <div class="kpi"><div class="kpi-label">Crossings In/Out</div><div id="kpiCross" class="kpi-val">0 / 0</div></div>
+        <div class="kpi"><div class="kpi-label">Zone Occupants</div><div id="kpiOcc" class="kpi-val">0</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Live Annotated Stream &amp; Interactive ROI Editor</div>
+          <div class="controls">
+            <button id="togBoxes" class="active" onclick="toggleOverlay('show_boxes', this)">Boxes</button>
+            <button id="togTrails" class="active" onclick="toggleOverlay('show_trails', this)">Trails</button>
+            <button id="togHeat" class="active" onclick="toggleOverlay('show_heatmap', this)">Heatmap</button>
+            <button id="togZones" class="active" onclick="toggleOverlay('show_zones', this)">Zones</button>
+          </div>
+        </div>
+        <div class="stream-wrap">
+          <img id="streamImg" src="/api/stream/mjpeg" alt="Live CV Stream" />
+          <canvas id="drawCanvas"></canvas>
+        </div>
+        <div class="toolbar">
+          <button id="drawZoneBtn" onclick="startDrawing('zone')">+ Draw Polygon Zone</button>
+          <button id="drawLineBtn" onclick="startDrawing('line')">+ Draw Tripwire</button>
+          <button id="finishDrawBtn" style="display:none" class="active" onclick="finishPolygon()">Save Polygon</button>
+          <button id="cancelDrawBtn" style="display:none" onclick="cancelDrawing()">Cancel</button>
+          <button class="danger" onclick="resetRules()">Reset Rules</button>
+          <span id="drawHint" class="hint">Click a draw tool to add custom zones or counting lines directly on video.</span>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-header">
+          <div class="card-title">PyTorch vs ONNX FP32 vs ONNX INT8 Benchmarks</div>
+          <button onclick="loadBenchmarks()">Refresh</button>
+        </div>
+        <div id="benchContainer">
+          <p style="font-size:0.82rem;color:var(--muted)">Run <code class="mono">python scripts/benchmark.py</code> to populate benchmark metrics.</p>
+        </div>
+      </div>
+    </section>
+
+    <aside class="stack">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Stage Latency Breakdown &amp; Throughput</div>
+          <span id="totalMsLabel" class="mono" style="font-size:0.8rem;color:var(--accent)">0.0 ms</span>
+        </div>
+        <div class="lat-bar">
+          <div id="segPre" class="lat-seg" style="background:#38bdf8;width:10%"></div>
+          <div id="segInf" class="lat-seg" style="background:#818cf8;width:50%"></div>
+          <div id="segPost" class="lat-seg" style="background:#c084fc;width:10%"></div>
+          <div id="segTrk" class="lat-seg" style="background:#34d399;width:15%"></div>
+          <div id="segAna" class="lat-seg" style="background:#f59e0b;width:15%"></div>
+        </div>
+        <div class="legend" id="latLegend"></div>
+        <canvas id="fpsChart" width="460" height="84"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Active Spatial Rules</div>
+          <span id="classCounts" style="font-size:0.76rem;color:var(--muted)">—</span>
+        </div>
+        <div id="rulesList" class="list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Real-Time Alerts &amp; Events</div>
+        </div>
+        <div id="alertsList" class="list"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const fpsHistory = [];
+    const overlayState = { show_boxes: true, show_trails: true, show_heatmap: true, show_zones: true };
+    let currentRules = { zones: [], tripwires: [], calibration: { enabled: false } };
+    let drawMode = null; // 'zone' | 'line' | null
+    let draftPoints = [];
+
+    async function loadBackends() {
+      const res = await fetch('/api/backends');
+      const data = await res.json();
+      const sel = document.getElementById('backendSelect');
+      sel.innerHTML = '';
+      for (const b of data.backends) {
+        const opt = document.createElement('option');
+        opt.value = b.backend;
+        opt.textContent = `${b.backend}${b.available ? '' : ' (missing)'}`;
+        opt.disabled = !b.available;
+        if (b.backend === data.active) opt.selected = true;
+        sel.appendChild(opt);
+      }
+    }
+
+    document.getElementById('backendSelect').addEventListener('change', async (e) => {
+      const backend = e.target.value;
+      const res = await fetch(`/api/backends/${backend}`, { method: 'POST' });
+      if (!res.ok) alert('Failed to switch backend: ' + await res.text());
+    });
+
+    async function selectSource(src) {
+      await fetch('/api/sources/select', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: src }),
+      });
+    }
+
+    document.getElementById('videoUpload').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const form = new FormData();
+      form.append('file', file);
+      await fetch('/api/sources/upload', { method: 'POST', body: form });
+    });
+
+    async function toggleOverlay(key, btn) {
+      overlayState[key] = !overlayState[key];
+      btn.classList.toggle('active', overlayState[key]);
+      await fetch('/api/overlays', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [key]: overlayState[key] }),
+      });
+    }
+
+    async function loadRules() {
+      const res = await fetch('/api/rules');
+      currentRules = await res.json();
+    }
+
+    async function resetRules() {
+      const res = await fetch('/api/rules/reset', { method: 'POST' });
+      currentRules = await res.json();
+      cancelDrawing();
+    }
+
+    async function loadBenchmarks() {
+      const res = await fetch('/api/benchmarks');
+      const rows = await res.json();
+      const box = document.getElementById('benchContainer');
+      if (!rows || rows.length === 0) return;
+      let html = '<table><thead><tr><th>Backend</th><th>Size (MB)</th><th>Mean (ms)</th><th>P95 (ms)</th><th>FPS</th><th>IoU vs PT</th></tr></thead><tbody>';
+      for (const r of rows) {
+        html += `<tr>
+          <td class="mono">${r.backend}</td>
+          <td>${r.file_size_mb.toFixed(1)}</td>
+          <td>${r.mean_latency_ms.toFixed(2)}</td>
+          <td>${r.p95_latency_ms.toFixed(2)}</td>
+          <td><strong>${r.throughput_fps.toFixed(1)}</strong></td>
+          <td>${r.iou_agreement_vs_pt !== null ? (r.iou_agreement_vs_pt * 100).toFixed(1) + '%' : 'baseline'}</td>
+        </tr>`;
+      }
+      html += '</tbody></table>';
+      box.innerHTML = html;
+    }
+
+    // Interactive ROI Drawing
+    const canvas = document.getElementById('drawCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function startDrawing(mode) {
+      drawMode = mode;
+      draftPoints = [];
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+      canvas.classList.add('drawing');
+      document.getElementById('cancelDrawBtn').style.display = 'inline-block';
+      document.getElementById('finishDrawBtn').style.display = mode === 'zone' ? 'inline-block' : 'none';
+      document.getElementById('drawHint').textContent =
+        mode === 'line'
+          ? 'Click 2 points (start -> end) on the video to create a tripwire.'
+          : 'Click 3+ points on the video, then click Save Polygon.';
+      redrawDraft();
+    }
+
+    function cancelDrawing() {
+      drawMode = null;
+      draftPoints = [];
+      canvas.classList.remove('drawing');
+      document.getElementById('finishDrawBtn').style.display = 'none';
+      document.getElementById('cancelDrawBtn').style.display = 'none';
+      document.getElementById('drawHint').textContent =
+        'Click a draw tool to add custom zones or counting lines directly on video.';
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    function redrawDraft() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (draftPoints.length === 0) return;
+      ctx.strokeStyle = drawMode === 'line' ? '#38bdf8' : '#f59e0b';
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      draftPoints.forEach(([nx, ny], idx) => {
+        const px = nx * canvas.width;
+        const py = ny * canvas.height;
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      if (drawMode === 'zone' && draftPoints.length >= 3) ctx.closePath();
+      ctx.stroke();
+      if (drawMode === 'zone' && draftPoints.length >= 3) ctx.fill();
+      draftPoints.forEach(([nx, ny]) => {
+        ctx.beginPath();
+        ctx.arc(nx * canvas.width, ny * canvas.height, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+      });
+    }
+
+    canvas.addEventListener('click', async (e) => {
+      if (!drawMode) return;
+      const rect = canvas.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      draftPoints.push([Number(nx.toFixed(4)), Number(ny.toFixed(4))]);
+      redrawDraft();
+
+      if (drawMode === 'line' && draftPoints.length === 2) {
+        currentRules.tripwires.push({
+          id: 'line_' + Date.now().toString().slice(-4),
+          name: 'Custom Line ' + (currentRules.tripwires.length + 1),
+          start: draftPoints[0],
+          end: draftPoints[1],
+          normalized: true,
+          target_classes: ['person', 'car', 'truck', 'bus', 'motorcycle'],
+          color_hex: '#38bdf8',
+        });
+        await saveRules();
+        cancelDrawing();
+      }
+    });
+
+    async function finishPolygon() {
+      if (draftPoints.length < 3) {
+        alert('Pick at least 3 points for a polygon zone.');
+        return;
+      }
+      currentRules.zones.push({
+        id: 'zone_' + Date.now().toString().slice(-4),
+        name: 'Custom Zone ' + (currentRules.zones.length + 1),
+        points: draftPoints,
+        normalized: true,
+        target_classes: ['person', 'car', 'truck'],
+        dwell_threshold_sec: 1.5,
+        cooldown_sec: 6.0,
+        severity: 'warning',
+        color_hex: '#f59e0b',
+      });
+      await saveRules();
+      cancelDrawing();
+    }
+
+    async function saveRules() {
+      const res = await fetch('/api/rules', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(currentRules),
+      });
+      currentRules = await res.json();
+    }
+
+    function drawFpsChart() {
+      const c = document.getElementById('fpsChart');
+      const g = c.getContext('2d');
+      g.clearRect(0, 0, c.width, c.height);
+      if (fpsHistory.length < 2) return;
+      const maxV = Math.max(35, ...fpsHistory);
+      g.strokeStyle = '#38bdf8';
+      g.lineWidth = 2;
+      g.beginPath();
+      fpsHistory.forEach((v, i) => {
+        const x = (i / (fpsHistory.length - 1)) * (c.width - 8) + 4;
+        const y = c.height - 8 - (v / maxV) * (c.height - 18);
+        if (i === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      });
+      g.stroke();
+    }
+
+    function renderTelemetry(t) {
+      document.getElementById('kpiFps').textContent = t.fps.toFixed(1);
+      document.getElementById('kpiInf').textContent = t.latency.inference_ms.toFixed(1);
+      document.getElementById('kpiTracks').textContent = t.active_tracks;
+
+      const inSum = t.tripwires.reduce((a, b) => a + b.in_count, 0);
+      const outSum = t.tripwires.reduce((a, b) => a + b.out_count, 0);
+      document.getElementById('kpiCross').textContent = `${inSum} / ${outSum}`;
+
+      const occSum = t.zones.reduce((a, b) => a + b.active_occupants, 0);
+      document.getElementById('kpiOcc').textContent = occSum;
+
+      // Latency breakdown bar
+      const tot = Math.max(t.latency.total_ms, 0.01);
+      document.getElementById('totalMsLabel').textContent = `${t.latency.total_ms.toFixed(1)} ms (${t.backend})`;
+      document.getElementById('segPre').style.width = `${(t.latency.preprocess_ms / tot) * 100}%`;
+      document.getElementById('segInf').style.width = `${(t.latency.inference_ms / tot) * 100}%`;
+      document.getElementById('segPost').style.width = `${(t.latency.postprocess_ms / tot) * 100}%`;
+      document.getElementById('segTrk').style.width = `${(t.latency.tracking_ms / tot) * 100}%`;
+      document.getElementById('segAna').style.width = `${((t.latency.analytics_ms + t.latency.render_ms) / tot) * 100}%`;
+      document.getElementById('latLegend').innerHTML = `
+        <span><i class="swatch" style="background:#38bdf8"></i>Pre ${t.latency.preprocess_ms.toFixed(1)}ms</span>
+        <span><i class="swatch" style="background:#818cf8"></i>Infer ${t.latency.inference_ms.toFixed(1)}ms</span>
+        <span><i class="swatch" style="background:#c084fc"></i>NMS ${t.latency.postprocess_ms.toFixed(1)}ms</span>
+        <span><i class="swatch" style="background:#34d399"></i>ByteTrack ${t.latency.tracking_ms.toFixed(1)}ms</span>
+        <span><i class="swatch" style="background:#f59e0b"></i>Rules+Render ${(t.latency.analytics_ms + t.latency.render_ms).toFixed(1)}ms</span>
+      `;
+
+      fpsHistory.push(t.fps);
+      if (fpsHistory.length > 60) fpsHistory.shift();
+      drawFpsChart();
+
+      const clsEntries = Object.entries(t.class_counts).map(([k, v]) => `${k}: ${v}`).join(' · ');
+      document.getElementById('classCounts').textContent = clsEntries || 'No active classes';
+
+      const rulesBox = document.getElementById('rulesList');
+      rulesBox.innerHTML = '';
+      for (const z of t.zones) {
+        rulesBox.innerHTML += `<div class="row-item">
+          <div><strong>${z.name}</strong><div style="color:var(--muted);font-size:0.74rem">Entries: ${z.total_entries} · Max dwell: ${z.max_dwell_sec}s</div></div>
+          <span class="badge ${z.active_occupants > 0 ? 'warning' : 'info'}">Occ ${z.active_occupants}</span>
+        </div>`;
+      }
+      for (const l of t.tripwires) {
+        rulesBox.innerHTML += `<div class="row-item">
+          <div><strong>${l.name}</strong><div style="color:var(--muted);font-size:0.74rem">Total crossings: ${l.total_count}</div></div>
+          <span class="mono" style="color:var(--accent)">IN ${l.in_count} / OUT ${l.out_count}</span>
+        </div>`;
+      }
+
+      const alertsBox = document.getElementById('alertsList');
+      alertsBox.innerHTML = '';
+      if (!t.recent_alerts || t.recent_alerts.length === 0) {
+        alertsBox.innerHTML = '<div style="font-size:0.8rem;color:var(--muted)">No alerts triggered yet.</div>';
+      } else {
+        for (const a of t.recent_alerts) {
+          const ts = new Date(a.timestamp).toLocaleTimeString();
+          alertsBox.innerHTML += `<div class="row-item">
+            <div><span class="badge ${a.severity}">${a.severity}</span> <span>${a.message}</span></div>
+            <span class="mono" style="color:var(--muted);font-size:0.72rem">${ts}</span>
+          </div>`;
+        }
+      }
+    }
+
+    function connectWS() {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      const ws = new WebSocket(`${proto}://${location.host}/ws/telemetry`);
+      const pill = document.getElementById('wsPill');
+      const txt = document.getElementById('wsText');
+      ws.onopen = () => { pill.classList.remove('offline'); txt.textContent = 'LIVE'; };
+      ws.onmessage = (ev) => renderTelemetry(JSON.parse(ev.data));
+      ws.onclose = () => {
+        pill.classList.add('offline');
+        txt.textContent = 'Reconnecting';
+        setTimeout(connectWS, 1500);
+      };
+    }
+
+    loadBackends();
+    loadRules();
+    loadBenchmarks();
+    connectWS();
+  </script>
+</body>
+</html>

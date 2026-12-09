@@ -1,0 +1,50 @@
+zones:
+  - id: restricted_crosswalk
+    name: "Restricted Work Zone"
+    normalized: true
+    points:
+      - [0.58, 0.48]
+      - [0.92, 0.48]
+      - [0.95, 0.86]
+      - [0.55, 0.86]
+    target_classes: ["person", "car", "truck"]
+    dwell_threshold_sec: 1.5
+    cooldown_sec: 6.0
+    severity: critical
+    color_hex: "#ef4444"
+
+  - id: loading_bay
+    name: "Loading & Dropoff Bay"
+    normalized: true
+    points:
+      - [0.06, 0.54]
+      - [0.38, 0.54]
+      - [0.40, 0.88]
+      - [0.05, 0.88]
+    target_classes: ["car", "truck", "bus"]
+    dwell_threshold_sec: 2.5
+    cooldown_sec: 8.0
+    severity: warning
+    color_hex: "#f59e0b"
+
+tripwires:
+  - id: main_gate_line
+    name: "Main Avenue Count Line"
+    normalized: true
+    start: [0.05, 0.46]
+    end: [0.95, 0.46]
+    target_classes: ["car", "truck", "bus", "motorcycle", "person"]
+    color_hex: "#38bdf8"
+
+calibration:
+  enabled: true
+  image_points:
+    - [220, 320]
+    - [1060, 320]
+    - [1180, 680]
+    - [100, 680]
+  world_points_meters:
+    - [0.0, 0.0]
+    - [18.0, 0.0]
+    - [18.0, 24.0]
+    - [0.0, 24.0]

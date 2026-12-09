@@ -1,0 +1,3 @@
+"""SentinelVision: Real-Time Computer Vision Spatial & Traffic Analytics Engine."""
+
+__version__ = "0.1.0"

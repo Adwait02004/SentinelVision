@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+models/*.pt
+models/*.onnx
+models/training_metrics.json
+data/*.mp4
+data/*.db
+data/uploads/
+data/sample_yolo_dataset/
+runs/
+.env
