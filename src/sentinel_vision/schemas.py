@@ -45,6 +45,7 @@ class Track(BaseModel):
     velocity_px_s: tuple[float, float] = (0.0, 0.0)
     speed_kmh: float | None = None
     trail: list[tuple[float, float]] = Field(default_factory=list)
+    behavior_flags: list[str] = Field(default_factory=list)
 
 
 class Point2D(BaseModel):
@@ -86,16 +87,53 @@ class HomographyCalibration(BaseModel):
     world_points_meters: list[tuple[float, float]] = Field(default_factory=list)
 
 
+class LaneDirectionRule(BaseModel):
+    """Directional corridor used to detect wrong-way driving."""
+
+    id: str
+    name: str
+    points: list[tuple[float, float]] = Field(min_length=3)
+    normalized: bool = True
+    expected_vector: tuple[float, float] = (1.0, 0.0)
+    target_classes: list[str] = Field(default_factory=lambda: ["car", "truck", "bus", "motorcycle"])
+    min_displacement_px: float = 18.0
+    cooldown_sec: float = 8.0
+
+
+class BehaviorSafetyConfig(BaseModel):
+    """Thresholds for pedestrian-vehicle near-miss, wrong-way, and stalled vehicle detection."""
+
+    enable_near_miss: bool = True
+    near_miss_ttc_sec: float = 2.2
+    near_miss_distance_m: float = 3.8
+    enable_stalled_vehicle: bool = True
+    stalled_speed_kmh: float = 2.5
+    stalled_displacement_px: float = 10.0
+    stalled_duration_sec: float = 3.5
+    exempt_zone_ids: list[str] = Field(default_factory=lambda: ["loading_bay"])
+    cooldown_sec: float = 8.0
+
+
 class AnalyticsRulesConfig(BaseModel):
     zones: list[PolygonZone] = Field(default_factory=list)
     tripwires: list[TripwireLine] = Field(default_factory=list)
+    lanes: list[LaneDirectionRule] = Field(default_factory=list)
+    behavior: BehaviorSafetyConfig = Field(default_factory=BehaviorSafetyConfig)
     calibration: HomographyCalibration = Field(default_factory=HomographyCalibration)
 
 
 class AlertEvent(BaseModel):
     id: str
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    event_type: Literal["zone_intrusion", "zone_dwell", "line_cross_in", "line_cross_out"]
+    event_type: Literal[
+        "zone_intrusion",
+        "zone_dwell",
+        "line_cross_in",
+        "line_cross_out",
+        "near_miss",
+        "wrong_way",
+        "stalled_vehicle",
+    ]
     severity: AlertSeverity
     rule_id: str
     rule_name: str
@@ -132,6 +170,23 @@ class LatencyBreakdown(BaseModel):
     total_ms: float = 0.0
 
 
+class BehaviorStats(BaseModel):
+    near_miss_active: int = 0
+    near_miss_total: int = 0
+    wrong_way_total: int = 0
+    stalled_active: int = 0
+    stalled_total: int = 0
+
+
+class NearMissLink(BaseModel):
+    person_track_id: int
+    vehicle_track_id: int
+    person_pt: tuple[float, float]
+    vehicle_pt: tuple[float, float]
+    ttc_sec: float
+    distance_m: float
+
+
 class FrameTelemetry(BaseModel):
     frame_index: int
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -143,6 +198,7 @@ class FrameTelemetry(BaseModel):
     class_counts: dict[str, int] = Field(default_factory=dict)
     zones: list[ZoneStats] = Field(default_factory=list)
     tripwires: list[TripwireStats] = Field(default_factory=list)
+    behavior: BehaviorStats = Field(default_factory=BehaviorStats)
     latency: LatencyBreakdown = Field(default_factory=LatencyBreakdown)
     recent_alerts: list[AlertEvent] = Field(default_factory=list)
 

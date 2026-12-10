@@ -36,6 +36,31 @@ tripwires:
     target_classes: ["car", "truck", "bus", "motorcycle", "person"]
     color_hex: "#38bdf8"
 
+lanes:
+  - id: upper_eastbound_lane
+    name: "Upper Eastbound Lane"
+    normalized: true
+    points:
+      - [0.0, 0.36]
+      - [1.0, 0.36]
+      - [1.0, 0.68]
+      - [0.0, 0.68]
+    expected_vector: [1.0, 0.0]
+    target_classes: ["car", "truck", "bus", "motorcycle"]
+    min_displacement_px: 18.0
+    cooldown_sec: 8.0
+
+behavior:
+  enable_near_miss: true
+  near_miss_ttc_sec: 2.2
+  near_miss_distance_m: 3.8
+  enable_stalled_vehicle: true
+  stalled_speed_kmh: 2.5
+  stalled_displacement_px: 12.0
+  stalled_duration_sec: 3.5
+  exempt_zone_ids: ["loading_bay"]
+  cooldown_sec: 8.0
+
 calibration:
   enabled: true
   image_points:

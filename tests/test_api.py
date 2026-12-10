@@ -51,3 +51,37 @@ def test_api_endpoints_and_inference(tmp_path):
         assert len(payload["detections"]) >= 2
         assert "annotated_image_b64" in payload
         assert isinstance(np.frombuffer(jpg.tobytes(), dtype=np.uint8), np.ndarray)
+
+
+def test_upload_and_remove_video_source(tmp_path):
+    settings = Settings(
+        backend=EngineBackend.SYNTHETIC,
+        db_path=tmp_path / "test.db",
+        rules_path=tmp_path / "rules.yaml",
+        upload_dir=tmp_path / "uploads",
+    )
+    app = create_app(settings=settings, start_worker=False)
+
+    with TestClient(app) as client:
+        r_up = client.post(
+            "/api/sources/upload",
+            files={"file": ("clip.mp4", b"fake-mp4-bytes", "video/mp4")},
+        )
+        assert r_up.status_code == 200
+        assert (tmp_path / "uploads" / "clip.mp4").exists()
+
+        r_src = client.get("/api/sources")
+        assert r_src.status_code == 200
+        src_data = r_src.json()
+        assert src_data["is_uploaded"] is True
+        assert src_data["active_filename"] == "clip.mp4"
+        assert src_data["uploaded_files"] == ["clip.mp4"]
+
+        r_del = client.delete("/api/sources/uploaded")
+        assert r_del.status_code == 200
+        assert r_del.json()["removed"] == "clip.mp4"
+        assert not (tmp_path / "uploads" / "clip.mp4").exists()
+
+        r_src_after = client.get("/api/sources")
+        assert r_src_after.json()["is_uploaded"] is False
+        assert r_src_after.json()["uploaded_files"] == []

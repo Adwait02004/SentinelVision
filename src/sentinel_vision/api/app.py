@@ -16,12 +16,11 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from sentinel_vision.config import PROJECT_ROOT, Settings, load_rules
+from sentinel_vision.config import Settings, load_rules
 from sentinel_vision.pipeline import VisionPipeline
 from sentinel_vision.schemas import AnalyticsRulesConfig, EngineBackend
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-UPLOAD_DIR = PROJECT_ROOT / "data" / "uploads"
 
 
 class OverlayUpdate(BaseModel):
@@ -135,6 +134,27 @@ def create_app(
     async def get_benchmarks():
         return pipeline.store.get_latest_benchmarks()
 
+    @app.get("/api/sources")
+    async def get_sources() -> dict[str, object]:
+        upload_dir = cfg.upload_dir.resolve()
+        uploaded_files = (
+            sorted(p.name for p in upload_dir.iterdir() if p.is_file())
+            if upload_dir.exists()
+            else []
+        )
+        src_path = Path(pipeline.source_spec)
+        is_uploaded = False
+        try:
+            is_uploaded = src_path.resolve().parent == upload_dir
+        except OSError:
+            is_uploaded = False
+        return {
+            "source": pipeline.source_spec,
+            "is_uploaded": is_uploaded,
+            "active_filename": src_path.name if is_uploaded else None,
+            "uploaded_files": uploaded_files,
+        }
+
     @app.post("/api/sources/select")
     async def select_source(body: SourceSelect) -> dict[str, str]:
         pipeline.set_source(body.source)
@@ -142,13 +162,20 @@ def create_app(
 
     @app.post("/api/sources/upload")
     async def upload_video(file: Annotated[UploadFile, File(...)]) -> dict[str, str]:
-        UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        cfg.upload_dir.mkdir(parents=True, exist_ok=True)
         safe_name = Path(file.filename or "uploaded_video.mp4").name
-        dest = UPLOAD_DIR / safe_name
+        dest = cfg.upload_dir / safe_name
         content = await file.read()
         dest.write_bytes(content)
         pipeline.set_source(str(dest))
         return {"source": str(dest), "filename": safe_name}
+
+    @app.delete("/api/sources/uploaded")
+    async def remove_uploaded_video(filename: str | None = Query(default=None)) -> dict[str, str]:
+        try:
+            return pipeline.remove_uploaded_file(cfg.upload_dir, filename=filename)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.post("/api/infer")
     async def infer_image(
@@ -257,4 +284,8 @@ def create_app(
     return app
 
 
-app = create_app()
+def __getattr__(name: str) -> FastAPI:
+    """Lazy module-level `app` so importing `create_app` in tests has zero startup overhead."""
+    if name == "app":
+        return create_app()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

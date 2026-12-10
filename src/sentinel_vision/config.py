@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     onnx_fp32_path: Path = Field(default=PROJECT_ROOT / "models" / "yolo11n.onnx")
     onnx_int8_path: Path = Field(default=PROJECT_ROOT / "models" / "yolo11n_int8.onnx")
     input_size: int = 640
+    pt_input_size: int = 416
     conf_threshold: float = 0.25
     iou_threshold: float = 0.45
 
@@ -42,6 +43,7 @@ class Settings(BaseSettings):
 
     # Video & Storage settings
     default_video_path: Path = Field(default=PROJECT_ROOT / "data" / "demo_traffic.mp4")
+    upload_dir: Path = Field(default=PROJECT_ROOT / "data" / "uploads")
     rules_path: Path = Field(default=PROJECT_ROOT / "configs" / "default_rules.yaml")
     db_path: Path = Field(default=PROJECT_ROOT / "data" / "sentinel_events.db")
     target_fps: float = 30.0

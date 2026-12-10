@@ -28,6 +28,9 @@ dev = [
     "ruff>=0.7.0",
 ]
 
+[project.scripts]
+sentinel = "sentinel_vision.cli:main"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

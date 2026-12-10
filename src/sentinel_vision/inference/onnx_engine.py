@@ -37,6 +37,7 @@ class ONNXYOLOEngine:
 
         sess_opts = ort.SessionOptions()
         sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        sess_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         if num_threads is not None:
             sess_opts.intra_op_num_threads = num_threads
 

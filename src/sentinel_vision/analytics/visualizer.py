@@ -8,6 +8,7 @@ import numpy as np
 from sentinel_vision.analytics.geometry import to_pixel_points
 from sentinel_vision.schemas import (
     AnalyticsRulesConfig,
+    NearMissLink,
     Track,
     TripwireStats,
     ZoneStats,
@@ -39,6 +40,7 @@ def render_annotated_frame(
     rules: AnalyticsRulesConfig,
     zone_stats: list[ZoneStats],
     tripwire_stats: list[TripwireStats],
+    near_miss_links: list[NearMissLink] | None = None,
     heatmap_uint8: np.ndarray | None = None,
     show_boxes: bool = True,
     show_trails: bool = True,
@@ -109,9 +111,29 @@ def render_annotated_frame(
                 cv2.LINE_AA,
             )
 
-    # 4. Motion Trails & Tracked Bounding Boxes
+    # 4. Near-Miss Hazard Vectors
+    if near_miss_links:
+        for link in near_miss_links:
+            p1 = (int(link.person_pt[0]), int(link.person_pt[1]))
+            p2 = (int(link.vehicle_pt[0]), int(link.vehicle_pt[1]))
+            cv2.line(canvas, p1, p2, (68, 68, 239), 2, cv2.LINE_AA)
+            mid = ((p1[0] + p2[0]) // 2, (p1[1] + p2[1]) // 2 - 8)
+            cv2.putText(
+                canvas,
+                f"NEAR MISS TTC {link.ttc_sec:.1f}s",
+                mid,
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.52,
+                (68, 68, 239),
+                2,
+                cv2.LINE_AA,
+            )
+
+    # 5. Motion Trails & Tracked Bounding Boxes
     for trk in tracks:
         color = CLASS_COLORS.get(trk.class_name, (226, 232, 240))
+        if trk.behavior_flags:
+            color = (68, 68, 239) if any(f in ("NEAR MISS", "WRONG WAY") for f in trk.behavior_flags) else (11, 158, 245)
         if show_trails and len(trk.trail) >= 2:
             pts = np.array(trk.trail, dtype=np.int32).reshape((-1, 1, 2))
             cv2.polylines(canvas, [pts], isClosed=False, color=color, thickness=2, lineType=cv2.LINE_AA)
@@ -120,7 +142,8 @@ def render_annotated_frame(
             x1, y1, x2, y2 = [int(v) for v in trk.bbox]
             cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2, cv2.LINE_AA)
             speed_txt = f" {trk.speed_kmh:.0f}km/h" if trk.speed_kmh is not None else ""
-            label = f"#{trk.track_id} {trk.class_name} {trk.confidence:.2f}{speed_txt}"
+            flag_txt = f" [{', '.join(trk.behavior_flags)}]" if trk.behavior_flags else ""
+            label = f"#{trk.track_id} {trk.class_name} {trk.confidence:.2f}{speed_txt}{flag_txt}"
             (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.48, 1)
             ly1 = max(0, y1 - th - 8)
             cv2.rectangle(canvas, (x1, ly1), (x1 + tw + 8, ly1 + th + 8), color, -1)

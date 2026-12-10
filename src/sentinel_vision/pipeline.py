@@ -99,6 +99,7 @@ class VisionPipeline:
         self._fps_window: deque[float] = deque(maxlen=30)
         self._frame_index = 0
         self._paused = False
+        self._active_capture_source: str | None = None
 
     def _init_best_engine(self, preferred: EngineBackend) -> InferenceEngine:
         order = [preferred, EngineBackend.ONNX_FP32, EngineBackend.PYTORCH, EngineBackend.SYNTHETIC]
@@ -149,6 +150,44 @@ class VisionPipeline:
             self._frame_index = 0
             self.tracker.reset()
             self.analytics.reset()
+
+    def default_source(self) -> str:
+        return self._resolve_initial_source()
+
+    def remove_uploaded_file(
+        self,
+        upload_dir: Path,
+        filename: str | None = None,
+    ) -> dict[str, str]:
+        """Switch away from and delete an uploaded video file safely on Windows."""
+        upload_root = upload_dir.resolve()
+        if filename:
+            target = (upload_root / Path(filename).name).resolve()
+        else:
+            current_path = Path(self.source_spec).resolve()
+            if current_path.parent != upload_root:
+                raise FileNotFoundError("No uploaded video is currently active.")
+            target = current_path
+
+        if target.parent != upload_root or not target.exists():
+            raise FileNotFoundError(f"Uploaded video not found: {target.name}")
+
+        if Path(self.source_spec).resolve() == target:
+            self.set_source(self.default_source())
+            deadline = time.monotonic() + 2.0
+            while self._active_capture_source == str(target) and time.monotonic() < deadline:
+                time.sleep(0.05)
+
+        for _ in range(10):
+            try:
+                target.unlink(missing_ok=True)
+                break
+            except PermissionError:
+                time.sleep(0.08)
+        else:
+            target.unlink(missing_ok=True)
+
+        return {"removed": target.name, "source": self.source_spec}
 
     def update_rules(self, rules: AnalyticsRulesConfig, persist: bool = True) -> AnalyticsRulesConfig:
         with self._lock:
@@ -220,6 +259,7 @@ class VisionPipeline:
                 rules=self.rules,
                 zone_stats=ana.zone_stats,
                 tripwire_stats=ana.tripwire_stats,
+                near_miss_links=ana.near_miss_links,
                 heatmap_uint8=ana.heatmap_uint8,
                 show_boxes=self.show_boxes,
                 show_trails=self.show_trails,
@@ -243,6 +283,7 @@ class VisionPipeline:
                 class_counts=class_counts,
                 zones=ana.zone_stats,
                 tripwires=ana.tripwire_stats,
+                behavior=ana.behavior_stats,
                 latency=LatencyBreakdown(
                     preprocess_ms=round(inf_res.preprocess_ms, 2),
                     inference_ms=round(inf_res.inference_ms, 2),
@@ -282,6 +323,7 @@ class VisionPipeline:
         cap: cv2.VideoCapture | None = None
         active_source: str | None = None
         synth_counter = 0
+        last_proc_sec = 0.0
 
         while not self._stop_event.is_set():
             if self._paused:
@@ -294,6 +336,8 @@ class VisionPipeline:
                     cap.release()
                     cap = None
                 active_source = current_source
+                self._active_capture_source = active_source
+                last_proc_sec = 0.0
                 if not active_source.startswith("synthetic://"):
                     src_val: int | str = int(active_source) if active_source.isdigit() else active_source
                     cap = cv2.VideoCapture(src_val)
@@ -302,26 +346,45 @@ class VisionPipeline:
             if active_source.startswith("synthetic://") or cap is None or not cap.isOpened():
                 synth_counter += 1
                 frame = _draw_synthetic_frame(synth_counter)
-                fps_hint = self.settings.target_fps
+                effective_fps = self.settings.target_fps
             else:
+                fps_hint = float(cap.get(cv2.CAP_PROP_FPS) or self.settings.target_fps)
+                if fps_hint <= 1.0 or fps_hint > 120.0:
+                    fps_hint = self.settings.target_fps
+
+                # Keep real-time playback pace on CPU by skipping intermediate frames when behind
+                frame_period = 1.0 / max(fps_hint, 1.0)
+                skip_count = 0
+                if last_proc_sec > frame_period * 1.4 and not active_source.isdigit():
+                    skip_count = min(3, int(last_proc_sec / frame_period))
+                    for _ in range(skip_count):
+                        if not cap.grab():
+                            break
+
                 ok, frame = cap.read()
                 if not ok:
                     cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                     with self._lock:
                         self.tracker.reset()
                         self.analytics.reset()
+                    last_proc_sec = 0.0
                     continue
-                fps_hint = float(cap.get(cv2.CAP_PROP_FPS) or self.settings.target_fps)
-                if fps_hint <= 1.0 or fps_hint > 120.0:
-                    fps_hint = self.settings.target_fps
 
-            self.process_single_frame(frame, fps_hint=fps_hint)
+                # Downscale oversized 1080p/4K uploads so heatmap, HUD render, and MJPEG stay snappy
+                h, w = frame.shape[:2]
+                if w > 960:
+                    scale = 960.0 / w
+                    frame = cv2.resize(frame, (960, int(h * scale)), interpolation=cv2.INTER_LINEAR)
+
+                effective_fps = fps_hint / float(1 + skip_count)
+
+            self.process_single_frame(frame, fps_hint=effective_fps)
+            last_proc_sec = time.perf_counter() - t_frame0
 
             # Pace playback smoothly up to target FPS
             target_period = 1.0 / max(self.settings.target_fps, 1.0)
-            elapsed = time.perf_counter() - t_frame0
-            if elapsed < target_period:
-                time.sleep(min(0.03, target_period - elapsed))
+            if last_proc_sec < target_period:
+                time.sleep(min(0.03, target_period - last_proc_sec))
 
         if cap is not None:
             cap.release()

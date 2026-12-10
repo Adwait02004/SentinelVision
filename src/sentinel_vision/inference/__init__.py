@@ -20,7 +20,7 @@ def create_engine(backend: EngineBackend, settings: Settings) -> InferenceEngine
     if backend == EngineBackend.PYTORCH:
         from sentinel_vision.inference.pt_engine import PyTorchYOLOEngine
 
-        return PyTorchYOLOEngine(settings.pt_model_path, input_size=settings.input_size)
+        return PyTorchYOLOEngine(settings.pt_model_path, input_size=settings.pt_input_size)
     raise ValueError(f"Unsupported backend: {backend}")
 
 

@@ -10,7 +10,9 @@ A production-oriented Computer Vision engineering project built for **Applied ML
 - **From-Scratch Two-Stage ByteTrack Tracker** (`src/sentinel_vision/tracking/`):
   - 8-state Constant-Velocity **Kalman Filter** (`[cx, cy, a, h, vx, vy, va, vh]`).
   - Two-stage Hungarian bipartite matching (`scipy.optimize.linear_sum_assignment`): Stage 1 associates active/lost tracks with high-confidence detections; Stage 2 recovers occluded objects using low-confidence detections (`0.10 <= conf < 0.45`).
-- **Spatial & Temporal Analytics Engine** (`src/sentinel_vision/analytics/`):
+- **Spatial & Behavioral Safety Analytics Engine** (`src/sentinel_vision/analytics/`):
+  - **Pedestrian–Vehicle Near-Miss Risk**: Computes pairwise ground-plane closing speed and Time-to-Collision (`TTC`) between pedestrians and vehicles.
+  - **Wrong-Way Driving & Stalled Vehicle Detection**: Flags vehicles moving opposite lane direction vectors or stalled outside designated loading bays.
   - **Polygon Zone Intrusion & Dwell-Time Alerts**: Ray-casting point-in-polygon with per-track dwell timers and alert cooldowns persisted to **SQLite**.
   - **Directional Tripwire Counting**: Oriented segment-intersection using 2D vector cross-product (`IN` vs `OUT`) with jitter debouncing.
   - **Homography Ground-Plane Speed Estimation**: 4-point perspective transform (`cv2.getPerspectiveTransform`) projecting pixel footprints into meters for smoothed `km/h` velocity estimation.
@@ -82,7 +84,9 @@ python scripts/train.py --create-sample-dataset --epochs 10 --device cpu
 ### 5. Launch the live Mission Control Dashboard
 
 ```powershell
-uvicorn sentinel_vision.api.app:app --host 127.0.0.1 --port 8080
+.\start
+# or, with .venv activated:
+sentinel
 ```
 
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080) in your browser.
